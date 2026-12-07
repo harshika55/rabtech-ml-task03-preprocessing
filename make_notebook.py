@@ -1,0 +1,91 @@
+import json
+
+notebook = {
+    "cells": [
+        {
+            "cell_type": "markdown",
+            "metadata": {},
+            "source": [
+                "# Task 03: Feature Engineering & Preprocessing Pipeline\n",
+                "Leak-free Scikit-Learn preprocessing pipeline with train/test split before transformation, imputation, scaling, one-hot encoding, and correlation analysis."
+            ],
+        },
+        {
+            "cell_type": "code",
+            "execution_count": None,
+            "metadata": {},
+            "outputs": [],
+            "source": [
+                "import numpy as np\n",
+                "import pandas as pd\n",
+                "import matplotlib.pyplot as plt\n",
+                "from sklearn.model_selection import train_test_split\n",
+                "from sklearn.compose import ColumnTransformer\n",
+                "from sklearn.pipeline import Pipeline\n",
+                "from sklearn.impute import SimpleImputer\n",
+                "from sklearn.preprocessing import StandardScaler, OneHotEncoder\n",
+                "\n",
+                "rng = np.random.default_rng(42)\n",
+                "n_samples = 400\n",
+                "\n",
+                "df = pd.DataFrame({\n",
+                "    'area_sqft': rng.normal(1450, 420, n_samples).clip(500, 3500).round(1),\n",
+                "    'bedrooms': rng.integers(1, 6, n_samples),\n",
+                "    'bathrooms': rng.integers(1, 4, n_samples),\n",
+                "    'age_years': rng.exponential(12, n_samples).clip(0, 50).round(1),\n",
+                "    'distance_city_km': rng.uniform(1.0, 35.0, n_samples).round(2),\n",
+                "    'neighborhood': rng.choice(['North', 'South', 'East', 'West', 'Central'], n_samples, p=[0.22, 0.2, 0.18, 0.18, 0.22]),\n",
+                "    'furnishing': rng.choice(['Unfurnished', 'Semi-Furnished', 'Furnished'], n_samples, p=[0.35, 0.4, 0.25]),\n",
+                "})\n",
+                "\n",
+                "df['price_lakhs'] = (\n",
+                "    25\n",
+                "    + 0.045 * df['area_sqft']\n",
+                "    + 8.5 * df['bedrooms']\n",
+                "    + 6.0 * df['bathrooms']\n",
+                "    - 0.65 * df['age_years']\n",
+                "    - 0.8 * df['distance_city_km']\n",
+                "    + df['neighborhood'].map({'Central': 22, 'North': 12, 'East': 6, 'West': 8, 'South': 4})\n",
+                "    + df['furnishing'].map({'Furnished': 10, 'Semi-Furnished': 5, 'Unfurnished': 0})\n",
+                "    + rng.normal(0, 8, n_samples)\n",
+                ").round(2)\n",
+                "\n",
+                "for col, rate in [('area_sqft', 0.05), ('age_years', 0.06), ('neighborhood', 0.04), ('furnishing', 0.05)]:\n",
+                "    df.loc[rng.random(n_samples) < rate, col] = np.nan\n",
+                "\n",
+                "X = df.drop(columns=['price_lakhs'])\n",
+                "y = df['price_lakhs']\n",
+                "X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)\n",
+                "\n",
+                "num_cols = X_train.select_dtypes(include=[np.number]).columns.tolist()\n",
+                "cat_cols = X_train.select_dtypes(exclude=[np.number]).columns.tolist()\n",
+                "\n",
+                "corr_df = X_train[num_cols].copy()\n",
+                "corr_df['price_lakhs'] = y_train.values\n",
+                "print(corr_df.corr(numeric_only=True)['price_lakhs'].sort_values(ascending=False))\n",
+                "\n",
+                "preprocessor = ColumnTransformer(transformers=[\n",
+                "    ('num', Pipeline([('imputer', SimpleImputer(strategy='median')), ('scaler', StandardScaler())]), num_cols),\n",
+                "    ('cat', Pipeline([('imputer', SimpleImputer(strategy='most_frequent')), ('onehot', OneHotEncoder(handle_unknown='ignore', sparse_output=False))]), cat_cols),\n",
+                "])\n",
+                "\n",
+                "pipe = Pipeline([('preprocessor', preprocessor)])\n",
+                "X_train_proc = pipe.fit_transform(X_train)\n",
+                "X_test_proc = pipe.transform(X_test)\n",
+                "print('Train processed:', X_train_proc.shape, '| Test processed:', X_test_proc.shape)\n",
+                "print('Missing in train:', int(np.isnan(X_train_proc).sum()), '| Missing in test:', int(np.isnan(X_test_proc).sum()))"
+            ],
+        },
+    ],
+    "metadata": {
+        "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+        "language_info": {"name": "python", "version": "3.10.0"},
+    },
+    "nbformat": 4,
+    "nbformat_minor": 4,
+}
+
+with open("task03_preprocessing.ipynb", "w", encoding="utf-8") as f:
+    json.dump(notebook, f, indent=2)
+
+print("Created task03_preprocessing.ipynb")
